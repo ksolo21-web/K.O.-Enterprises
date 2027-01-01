@@ -51,7 +51,7 @@ class BrokerWorkflowPauseTests(unittest.TestCase):
                         "An OANDA-connected workflow lacks an early deny-by-default pause guard",
                     )
         self.assertEqual(
-            set(found),
+            set(found) - {"oanda-practice-scoped-read.yml"},
             {
                 "oanda-practice-research.yml",
                 "oanda-forward-scan.yml",
@@ -61,6 +61,21 @@ class BrokerWorkflowPauseTests(unittest.TestCase):
             },
             "New or removed broker workflows require explicit review and test expansion",
         )
+
+    def test_scoped_practice_exception_is_manual_read_only(self):
+        source = (WORKFLOWS / "oanda-practice-scoped-read.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", source)
+        self.assertNotIn("  push:", source)
+        self.assertNotIn("  schedule:", source)
+        self.assertIn('APPROVED_READ_ONLY', source)
+        self.assertIn('vars.OANDA_PRACTICE_RESEARCH_ENABLED', source)
+        self.assertIn('if [ ! -f PAUSE_AUTONOMY ]; then', source)
+        self.assertIn("experiments.oanda_demo.practice_exception_fetch", source)
+        self.assertNotIn("experiments.oanda_demo.token_probe", source)
+        self.assertNotIn("forward_probe", source)
+        self.assertNotIn("api-fxtrade.oanda.com", source)
+        self.assertLess(source.index("Enforce Practice exception approval"), source.index("secrets.OANDA"))
+        self.assertNotIn("upload-artifact", source)
 
     def test_missing_guard_is_rejected(self):
         source = (
