@@ -1,0 +1,53 @@
+name: OANDA Practice scoped read-only research
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oanda-practice-scoped-read
+  cancel-in-progress: false
+
+jobs:
+  practice-read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out reviewed source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Enforce Practice exception approval before broker credentials
+        env:
+          PRACTICE_RESEARCH_ENABLED: ${{ vars.OANDA_PRACTICE_RESEARCH_ENABLED }}
+        run: |
+          if [ "$PRACTICE_RESEARCH_ENABLED" != "APPROVED_READ_ONLY" ]; then
+            echo "::error::Scoped OANDA Practice research has not been explicitly enabled"
+            exit 1
+          fi
+          if [ ! -f PAUSE_AUTONOMY ]; then
+            echo "::error::Unexpected global pause state; stop and review"
+            exit 1
+          fi
+      - name: Set up Python 3.12
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Run Practice-only account and data tests
+        run: >-
+          python -m unittest
+          tests.test_oanda_practice_only_account
+          tests.test_oanda_offline_market_data
+          -v
+      - name: Fetch OANDA Practice market data only
+        env:
+          OANDA_DEMO_TOKEN: ${{ secrets.OANDA_demo_API_token }}
+          OANDA_DEMO_ACCOUNT_ID: ${{ secrets.OANDA_demo_account_ID }}
+        run: >-
+          python -m experiments.oanda_demo.practice_exception_fetch
+          --output state/oanda-practice-exception-candles.json
+      - name: Remove broker-derived runner state
+        if: always()
+        run: rm -f state/oanda-practice-exception-candles.json
